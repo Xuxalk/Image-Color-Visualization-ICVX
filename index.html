@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>图片颜色聚类可视化</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1f2937;
+      background: #f3f5f8;
+    }
+    .page {
+      width: min(1380px, calc(100% - 32px));
+      margin: 24px auto;
+    }
+    .header {
+      margin-bottom: 18px;
+    }
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 750;
+      color: #111827;
+    }
+    .header p {
+      margin: 0;
+      color: #6b7280;
+      line-height: 1.7;
+    }
+    .panel {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr 1fr auto;
+      gap: 14px;
+      align-items: end;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .control-group label {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 13px;
+      font-weight: 650;
+      color: #4b5563;
+    }
+    input[type="file"], select, input[type="range"] {
+      width: 100%;
+    }
+    input[type="file"], select {
+      height: 42px;
+      padding: 0 11px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #111827;
+      outline: none;
+    }
+    input[type="file"] {
+      padding: 8px 10px;
+    }
+    input[type="range"] {
+      accent-color: #111827;
+    }
+    .range-line {
+      display: grid;
+      grid-template-columns: 1fr 42px;
+      gap: 10px;
+      align-items: center;
+      min-height: 42px;
+    }
+    .k-value {
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      background: #111827;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    button {
+      height: 42px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: 10px;
+      color: #ffffff;
+      background: #111827;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover { background: #374151; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(300px, 0.82fr) minmax(520px, 1.6fr);
+      gap: 18px;
+    }
+    .preview-panel, .chart-panel, .table-panel {
+      padding: 18px;
+    }
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .panel-title h2 {
+      margin: 0;
+      font-size: 17px;
+      color: #111827;
+    }
+    .meta {
+      color: #6b7280;
+      font-size: 12px;
+    }
+    .image-stage {
+      position: relative;
+      width: 100%;
+      min-height: 430px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid #e5e7eb;
+      background:
+        linear-gradient(45deg, #eef0f3 25%, transparent 25%),
+        linear-gradient(-45deg, #eef0f3 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eef0f3 75%),
+        linear-gradient(-45deg, transparent 75%, #eef0f3 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    #previewImage {
+      display: block;
+      max-width: 100%;
+      max-height: 520px;
+      object-fit: contain;
+    }
+    #chart {
+      width: 100%;
+      height: 520px;
+    }
+    .status {
+      min-height: 24px;
+      margin-top: 12px;
+      font-size: 13px;
+      color: #4b5563;
+      line-height: 1.7;
+    }
+    .status.error { color: #b91c1c; }
+    .palette {
+      display: flex;
+      min-height: 62px;
+      margin-top: 14px;
+      overflow: hidden;
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+    }
+    .palette-item {
+      min-width: 28px;
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 750;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+      transition: flex 0.25s ease;
+    }
+    .table-panel {
+      margin-top: 18px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1px solid #e5e7eb;
+      white-space: nowrap;
+    }
+    th {
+      background: #f9fafb;
+      color: #4b5563;
+      font-weight: 700;
+    }
+    .swatch {
+      width: 54px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid rgba(0,0,0,0.12);
+    }
+    .empty-cell {
+      padding: 34px 12px;
+      text-align: center;
+      color: #9ca3af;
+    }
+    .note {
+      margin-top: 12px;
+      font-size: 12px;
+      line-height: 1.65;
+      color: #6b7280;
+    }
+    #analysisCanvas { display: none; }
+    @media (max-width: 980px) {
+      .controls { grid-template-columns: 1fr 1fr; }
+      .controls button { width: 100%; }
+      .main-grid { grid-template-columns: 1fr; }
+      .image-stage { min-height: 320px; }
+      #chart { height: 440px; }
+    }
+    @media (max-width: 600px) {
+      .page { width: min(100% - 18px, 1380px); margin-top: 12px; }
+      .controls { grid-template-columns: 1fr; }
+      .header h1 { font-size: 23px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <h1>图片颜色聚类可视化</h1>
+      <p>使用自行实现的加权 K-means 对图片像素颜色进行聚类，并展示每个类簇的平均颜色、像素数量与占比。</p>
+    </header>
+
+    <section class="panel controls">
+      <div class="control-group">
+        <label for="imageInput">选择图片</label>
+        <input id="imageInput" type="file" accept="image/*" />
+      </div>
+
+      <div class="control-group">
+        <label for="kRange">聚类数量 K</label>
+        <div class="range-line">
+          <input id="kRange" type="range" min="2" max="12" value="6" />
+          <span id="kValue" class="k-value">6</span>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label for="colorSpace">聚类颜色空间</label>
+        <select id="colorSpace">
+          <option value="RGB">RGB</option>
+          <option value="LAB">LAB</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="chartType">可视化样式</label>
+        <select id="chartType">
+          <option value="bar">柱状图</option>
+          <option value="pie">饼图</option>
+        </select>
+      </div>
+
+      <button id="runButton" type="button">开始聚类</button>
+    </section>
+
+    <main class="main-grid">
+      <section class="panel preview-panel">
+        <div class="panel-title">
+          <h2>图片预览</h2>
+          <span id="imageMeta" class="meta">默认示例图</span>
+        </div>
+        <div class="image-stage">
+          <img id="previewImage" alt="待分析图片" />
+        </div>
+        <div id="status" class="status">正在准备默认示例图……</div>
+        <div id="palette" class="palette" aria-label="聚类颜色带"></div>
+        <p class="note">为保证页面交互速度，图片会等比例缩放到最长边不超过 180 像素后分析。表格与图表中的数量是该分析图像中的实际像素数。</p>
+      </section>
+
+      <section class="panel chart-panel">
+        <div class="panel-title">
+          <h2>聚类结果图表</h2>
+          <span id="chartMeta" class="meta">等待分析</span>
+        </div>
+        <div id="chart"></div>
+      </section>
+    </main>
+
+    <section class="panel table-panel">
+      <div class="panel-title">
+        <h2>聚类结果明细</h2>
+        <span class="meta">按像素数量从高到低排列</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>类簇</th>
+            <th>平均颜色</th>
+            <th>HEX</th>
+            <th>RGB 均值</th>
+            <th>LAB 均值</th>
+            <th>像素数量</th>
+            <th>占比</th>
+          </tr>
+        </thead>
+        <tbody id="resultBody">
+          <tr><td class="empty-cell" colspan="7">聚类完成后将在这里显示结果</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <canvas id="analysisCanvas"></canvas>
+  <script src="echarts.min.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var imageInput = document.getElementById("imageInput");
+      var kRange = document.getElementById("kRange");
+      var kValue = document.getElementById("kValue");
+      var colorSpaceSelect = document.getElementById("colorSpace");
+      var chartTypeSelect = document.getElementById("chartType");
+      var runButton = document.getElementById("runButton");
+      var previewImage = document.getElementById("previewImage");
+      var imageMeta = document.getElementById("imageMeta");
+      var chartMeta = document.getElementById("chartMeta");
+      var statusEl = document.getElementById("status");
+      var paletteEl = document.getElementById("palette");
+      var resultBody = document.getElementById("resultBody");
+      var canvas = document.getElementById("analysisCanvas");
+      var ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      var chart = null;
+      var currentImage = new Image();
+      var currentImageName = "默认示例图";
+      var latestClusters = [];
+      var latestColorSpace = "RGB";
+      var activeObjectUrl = null;
+
+      if (typeof echarts !== "undefined") {
+        chart = echarts.init(document.getElementById("chart"));
+        window.addEventListener("resize", function () { chart.resize(); });
+      } else {
+        setStatus("未加载到 echarts.min.js，请确认 HTML 与该文件位于同一目录。", true);
+        runButton.disabled = true;
+      }
+
+      kRange.addEventListener("input", function () {
+        kValue.textContent = kRange.value;
+      });
+
+      imageInput.addEventListener("change", function (event) {
+        var file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        if (!file.type || file.type.indexOf("image/") !== 0) {
+          setStatus("请选择有效的图片文件。", true);
+          return;
+        }
+
+        if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+        activeObjectUrl = URL.createObjectURL(file);
+        currentImageName = file.name;
+        loadImage(activeObjectUrl, currentImageName, true);
+      });
+
+      runButton.addEventListener("click", analyzeCurrentImage);
+
+      chartTypeSelect.addEventListener("change", function () {
+        if (latestClusters.length) renderChart(latestClusters, latestColorSpace);
+      });
+
+      colorSpaceSelect.addEventListener("change", function () {
+        if (currentImage.complete && currentImage.naturalWidth) analyzeCurrentImage();
+      });
+
+      function setStatus(message, isError) {
+        statusEl.textContent = message;
+        statusEl.className = isError ? "status error" : "status";
+      }
+
+      function loadImage(src, name, autoAnalyze) {
+        var img = new Image();
+        img.onload = function () {
+          currentImage = img;
+          previewImage.src = src;
+          imageMeta.textContent = name + " · " + img.naturalWidth + "×" + img.naturalHeight;
+          setStatus("图片已载入，可以开始聚类。", false);
+          if (autoAnalyze) analyzeCurrentImage();
+        };
+        img.onerror = function () {
+          setStatus("图片加载失败，请重新选择。", true);
+        };
+        img.src = src;
+      }
+
+      function createDefaultImage() {
+        var demo = document.createElement("canvas");
+        demo.width = 900;
+        demo.height = 600;
+        var dctx = demo.getContext("2d");
+
+        var sky = dctx.createLinearGradient(0, 0, 0, 380);
+        sky.addColorStop(0, "#16213e");
+        sky.addColorStop(0.48, "#e85d75");
+        sky.addColorStop(1, "#f7b267");
+        dctx.fillStyle = sky;
+        dctx.fillRect(0, 0, 900, 600);
+
+        dctx.fillStyle = "#ffd166";
+        dctx.beginPath();
+        dctx.arc(675, 170, 82, 0, Math.PI * 2);
+        dctx.fill();
+
+        dctx.fillStyle = "rgba(255,255,255,0.22)";
+        for (var i = 0; i < 8; i++) {
+          dctx.beginPath();
+          dctx.ellipse(115 + i * 105, 115 + (i % 3) * 24, 105, 18, 0, 0, Math.PI * 2);
+          dctx.fill();
+        }
+
+        dctx.fillStyle = "#247ba0";
+        dctx.fillRect(0, 365, 900, 235);
+        var water = dctx.createLinearGradient(0, 365, 0, 600);
+        water.addColorStop(0, "rgba(59, 173, 208, 0.55)");
+        water.addColorStop(1, "rgba(10, 60, 92, 0.88)");
+        dctx.fillStyle = water;
+        dctx.fillRect(0, 365, 900, 235);
+
+        dctx.fillStyle = "rgba(255, 215, 102, 0.45)";
+        dctx.beginPath();
+        dctx.moveTo(595, 365);
+        dctx.lineTo(760, 365);
+        dctx.lineTo(855, 600);
+        dctx.lineTo(490, 600);
+        dctx.closePath();
+        dctx.fill();
+
+        dctx.fillStyle = "#133c55";
+        dctx.beginPath();
+        dctx.moveTo(0, 425);
+        dctx.lineTo(130, 300);
+        dctx.lineTo(245, 420);
+        dctx.lineTo(345, 315);
+        dctx.lineTo(470, 425);
+        dctx.closePath();
+        dctx.fill();
+
+        dctx.fillStyle = "#0b132b";
+        dctx.fillRect(0, 520, 900, 80);
+        for (var x = 35; x < 900; x += 92) {
+          dctx.fillStyle = x % 184 === 35 ? "#06d6a0" : "#ef476f";
+          dctx.fillRect(x, 470 - (x % 3) * 9, 48, 70 + (x % 3) * 9);
+        }
+
+        var dataUrl = demo.toDataURL("image/png");
+        currentImageName = "默认示例图";
+        loadImage(dataUrl, currentImageName, true);
+      }
+
+      function analyzeCurrentImage() {
+        if (!chart) return;
+        if (!currentImage || !currentImage.complete || !currentImage.naturalWidth) {
+          setStatus("图片尚未加载完成。", true);
+          return;
+        }
+
+        runButton.disabled = true;
+        setStatus("正在提取像素并执行 K-means 聚类……", false);
+        chart.showLoading("default", { text: "正在聚类" });
+
+        setTimeout(function () {
+          try {
+            var prepared = preparePixels(currentImage);
+            var requestedK = parseInt(kRange.value, 10);
+            var colorSpace = colorSpaceSelect.value;
+            var k = Math.min(requestedK, prepared.points.length);
+
+            if (prepared.points.length < 2) {
+              throw new Error("图片中可用于分析的有效颜色太少。 ");
+            }
+
+            var points = prepared.points.map(function (p) {
+              return {
+                rgb: p.rgb,
+                value: colorSpace === "LAB" ? rgbToLab(p.rgb) : p.rgb.slice(),
+                weight: p.weight
+              };
+            });
+
+            var result = weightedKMeans(points, k, 35);
+            var clusters = buildClusterResults(result, points, colorSpace, prepared.totalPixels);
+            clusters.sort(function (a, b) { return b.count - a.count; });
+            clusters.forEach(function (item, index) { item.label = "类簇 " + (index + 1); });
+
+            latestClusters = clusters;
+            latestColorSpace = colorSpace;
+            renderChart(clusters, colorSpace);
+            renderTable(clusters);
+            renderPalette(clusters);
+
+            chartMeta.textContent = colorSpace + " · K=" + k + " · " + prepared.width + "×" + prepared.height;
+            setStatus(
+              "聚类完成：分析 " + prepared.totalPixels.toLocaleString() +
+              " 个像素，合并为 " + prepared.points.length.toLocaleString() +
+              " 种不同颜色，K-means 迭代 " + result.iterations + " 次。",
+              false
+            );
+          } catch (error) {
+            console.error(error);
+            setStatus("分析失败：" + (error.message || error), true);
+          } finally {
+            chart.hideLoading();
+            runButton.disabled = false;
+          }
+        }, 30);
+      }
+
+      function preparePixels(img) {
+        var maxSide = 180;
+        var scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        var width = Math.max(1, Math.round(img.naturalWidth * scale));
+        var height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+        canvas.width = width;
+        canvas.height = height;
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        var data = ctx.getImageData(0, 0, width, height).data;
+        var colorMap = new Map();
+        var totalPixels = 0;
+
+        for (var i = 0; i < data.length; i += 4) {
+          var alpha = data[i + 3];
+          if (alpha < 20) continue;
+
+          var r = data[i];
+          var g = data[i + 1];
+          var b = data[i + 2];
+          var key = (r << 16) | (g << 8) | b;
+          colorMap.set(key, (colorMap.get(key) || 0) + 1);
+          totalPixels++;
+        }
+
+        var points = [];
+        colorMap.forEach(function (weight, key) {
+          points.push({
+            rgb: [(key >> 16) & 255, (key >> 8) & 255, key & 255],
+            weight: weight
+          });
+        });
+
+        return { points: points, totalPixels: totalPixels, width: width, height: height };
+      }
+
+      function weightedKMeans(points, k, maxIterations) {
+        var dimensions = points[0].value.length;
+        var centroids = initializeKMeansPlusPlus(points, k);
+        var assignments = new Int32Array(points.length);
+        assignments.fill(-1);
+        var iterations = 0;
+
+        for (var iter = 0; iter < maxIterations; iter++) {
+          iterations = iter + 1;
+          var changed = false;
+          var sums = [];
+          var weights = new Float64Array(k);
+
+          for (var c = 0; c < k; c++) {
+            sums[c] = new Float64Array(dimensions);
+          }
+
+          for (var i = 0; i < points.length; i++) {
+            var nearest = nearestCentroid(points[i].value, centroids);
+            if (assignments[i] !== nearest) {
+              assignments[i] = nearest;
+              changed = true;
+            }
+
+            var w = points[i].weight;
+            weights[nearest] += w;
+            for (var d = 0; d < dimensions; d++) {
+              sums[nearest][d] += points[i].value[d] * w;
+            }
+          }
+
+          var maxShift = 0;
+          for (var j = 0; j < k; j++) {
+            var newCentroid;
+            if (weights[j] === 0) {
+              newCentroid = points[Math.floor(Math.random() * points.length)].value.slice();
+            } else {
+              newCentroid = [];
+              for (var dim = 0; dim < dimensions; dim++) {
+                newCentroid.push(sums[j][dim] / weights[j]);
+              }
+            }
+            maxShift = Math.max(maxShift, squaredDistance(centroids[j], newCentroid));
+            centroids[j] = newCentroid;
+          }
+
+          if (!changed || maxShift < 0.0001) break;
+        }
+
+        return { centroids: centroids, assignments: assignments, iterations: iterations };
+      }
+
+      function initializeKMeansPlusPlus(points, k) {
+        var centroids = [];
+        var firstIndex = weightedRandomIndex(points.map(function (p) { return p.weight; }));
+        centroids.push(points[firstIndex].value.slice());
+
+        while (centroids.length < k) {
+          var scores = [];
+          for (var i = 0; i < points.length; i++) {
+            var minDist = Infinity;
+            for (var c = 0; c < centroids.length; c++) {
+              minDist = Math.min(minDist, squaredDistance(points[i].value, centroids[c]));
+            }
+            scores.push(Math.max(minDist, 0.000001) * points[i].weight);
+          }
+          var index = weightedRandomIndex(scores);
+          centroids.push(points[index].value.slice());
+        }
+        return centroids;
+      }
+
+      function weightedRandomIndex(weights) {
+        var total = 0;
+        for (var i = 0; i < weights.length; i++) total += weights[i];
+        if (total <= 0) return Math.floor(Math.random() * weights.length);
+
+        var target = Math.random() * total;
+        var sum = 0;
+        for (var j = 0; j < weights.length; j++) {
+          sum += weights[j];
+          if (sum >= target) return j;
+        }
+        return weights.length - 1;
+      }
+
+      function nearestCentroid(point, centroids) {
+        var bestIndex = 0;
+        var bestDistance = Infinity;
+        for (var i = 0; i < centroids.length; i++) {
+          var dist = squaredDistance(point, centroids[i]);
+          if (dist < bestDistance) {
+            bestDistance = dist;
+            bestIndex = i;
+          }
+        }
+        return bestIndex;
+      }
+
+      function squaredDistance(a, b) {
+        var sum = 0;
+        for (var i = 0; i < a.length; i++) {
+          var diff = a[i] - b[i];
+          sum += diff * diff;
+        }
+        return sum;
+      }
+
+      function buildClusterResults(result, points, colorSpace, totalPixels) {
+        var k = result.centroids.length;
+        var counts = new Float64Array(k);
+        var rgbSums = [];
+        var labSums = [];
+
+        for (var c = 0; c < k; c++) {
+          rgbSums[c] = new Float64Array(3);
+          labSums[c] = new Float64Array(3);
+        }
+
+        for (var i = 0; i < points.length; i++) {
+          var clusterIndex = result.assignments[i];
+          var weight = points[i].weight;
+          var rgb = points[i].rgb;
+          var lab = rgbToLab(rgb);
+          counts[clusterIndex] += weight;
+
+          for (var d = 0; d < 3; d++) {
+            rgbSums[clusterIndex][d] += rgb[d] * weight;
+            labSums[clusterIndex][d] += lab[d] * weight;
+          }
+        }
+
+        var clusters = [];
+        for (var j = 0; j < k; j++) {
+          var count = counts[j];
+          var rgbMean;
+          var labMean;
+
+          if (count > 0) {
+            rgbMean = [
+              rgbSums[j][0] / count,
+              rgbSums[j][1] / count,
+              rgbSums[j][2] / count
+            ];
+            labMean = [
+              labSums[j][0] / count,
+              labSums[j][1] / count,
+              labSums[j][2] / count
+            ];
+          } else if (colorSpace === "LAB") {
+            labMean = result.centroids[j].slice();
+            rgbMean = labToRgb(labMean);
+          } else {
+            rgbMean = result.centroids[j].slice();
+            labMean = rgbToLab(rgbMean);
+          }
+
+          var displayRgb = colorSpace === "LAB"
+            ? labToRgb(result.centroids[j])
+            : result.centroids[j].slice();
+
+          displayRgb = displayRgb.map(function (value) {
+            return Math.round(clamp(value, 0, 255));
+          });
+
+          clusters.push({
+            label: "",
+            count: Math.round(count),
+            percentage: totalPixels ? count / totalPixels * 100 : 0,
+            rgb: rgbMean,
+            lab: labMean,
+            displayRgb: displayRgb,
+            color: rgbToHex(displayRgb)
+          });
+        }
+
+        return clusters;
+      }
+
+      function renderChart(clusters, colorSpace) {
+        var chartType = chartTypeSelect.value;
+        var subtitle = "平均颜色作为图形颜色，数值表示类簇中的像素数量";
+
+        if (chartType === "pie") {
+          chart.setOption({
+            title: {
+              text: "图片主色分布（" + colorSpace + "）",
+              subtext: subtitle,
+              left: "center"
+            },
+            tooltip: {
+              trigger: "item",
+              formatter: function (params) {
+                var item = params.data;
+                return item.name + "<br/>像素：" + item.value.toLocaleString() +
+                  "<br/>占比：" + item.percentage.toFixed(2) + "%" +
+                  "<br/>平均色：" + item.color;
+              }
+            },
+            legend: {
+              type: "scroll",
+              orient: "vertical",
+              right: 8,
+              top: 80,
+              bottom: 20
+            },
+            series: [{
+              name: "像素数量",
+              type: "pie",
+              radius: ["24%", "67%"],
+              center: ["43%", "56%"],
+              avoidLabelOverlap: true,
+              label: {
+                formatter: "{b}\n{d}%"
+              },
+              emphasis: {
+                itemStyle: {
+                  shadowBlur: 12,
+                  shadowOffsetX: 0,
+                  shadowColor: "rgba(0, 0, 0, 0.25)"
+                }
+              },
+              data: clusters.map(function (cluster) {
+                return {
+                  name: cluster.label,
+                  value: cluster.count,
+                  percentage: cluster.percentage,
+                  color: cluster.color,
+                  itemStyle: { color: cluster.color }
+                };
+              })
+            }]
+          }, true);
+        } else {
+          chart.setOption({
+            title: {
+              text: "图片主色像素数量（" + colorSpace + "）",
+              subtext: subtitle,
+              left: "center"
+            },
+            tooltip: {
+              trigger: "axis",
+              axisPointer: { type: "shadow" },
+              formatter: function (params) {
+                var item = params[0].data;
+                return item.name + "<br/>像素：" + item.value.toLocaleString() +
+                  "<br/>占比：" + item.percentage.toFixed(2) + "%" +
+                  "<br/>平均色：" + item.color;
+              }
+            },
+            grid: {
+              left: 70,
+              right: 35,
+              top: 92,
+              bottom: 70
+            },
+            xAxis: {
+              type: "category",
+              data: clusters.map(function (cluster) { return cluster.label; }),
+              axisLabel: { interval: 0, rotate: clusters.length > 8 ? 25 : 0 }
+            },
+            yAxis: {
+              type: "value",
+              name: "像素数量",
+              minInterval: 1
+            },
+            series: [{
+              name: "像素数量",
+              type: "bar",
+              barMaxWidth: 66,
+              data: clusters.map(function (cluster) {
+                return {
+                  name: cluster.label,
+                  value: cluster.count,
+                  percentage: cluster.percentage,
+                  color: cluster.color,
+                  itemStyle: {
+                    color: cluster.color,
+                    borderRadius: [6, 6, 0, 0]
+                  }
+                };
+              }),
+              label: {
+                show: true,
+                position: "top",
+                formatter: function (params) {
+                  return params.data.percentage.toFixed(1) + "%";
+                }
+              }
+            }]
+          }, true);
+        }
+      }
+
+      function renderTable(clusters) {
+        resultBody.innerHTML = "";
+        clusters.forEach(function (cluster) {
+          var row = document.createElement("tr");
+          row.innerHTML =
+            "<td>" + cluster.label + "</td>" +
+            "<td><div class=\"swatch\" style=\"background:" + cluster.color + "\"></div></td>" +
+            "<td>" + cluster.color.toUpperCase() + "</td>" +
+            "<td>rgb(" + cluster.rgb.map(round2).join(", ") + ")</td>" +
+            "<td>Lab(" + cluster.lab.map(round2).join(", ") + ")</td>" +
+            "<td>" + cluster.count.toLocaleString() + "</td>" +
+            "<td>" + cluster.percentage.toFixed(2) + "%</td>";
+          resultBody.appendChild(row);
+        });
+      }
+
+      function renderPalette(clusters) {
+        paletteEl.innerHTML = "";
+        clusters.forEach(function (cluster) {
+          var item = document.createElement("div");
+          item.className = "palette-item";
+          item.style.background = cluster.color;
+          item.style.flex = Math.max(cluster.percentage, 2) + " 1 0";
+          item.title = cluster.label + " · " + cluster.color + " · " + cluster.percentage.toFixed(2) + "%";
+          item.textContent = cluster.percentage >= 8 ? cluster.percentage.toFixed(0) + "%" : "";
+          paletteEl.appendChild(item);
+        });
+      }
+
+      function rgbToLab(rgb) {
+        var r = rgb[0] / 255;
+        var g = rgb[1] / 255;
+        var b = rgb[2] / 255;
+
+        r = r > 0.04045 ? Math.pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
+        g = g > 0.04045 ? Math.pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
+        b = b > 0.04045 ? Math.pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
+
+        var x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047;
+        var y = (r * 0.2126729 + g * 0.7151522 + b * 0.0721750) / 1.00000;
+        var z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883;
+
+        x = labPivot(x);
+        y = labPivot(y);
+        z = labPivot(z);
+
+        return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+      }
+
+      function labPivot(value) {
+        return value > 0.008856 ? Math.cbrt(value) : (7.787 * value) + (16 / 116);
+      }
+
+      function labToRgb(lab) {
+        var y = (lab[0] + 16) / 116;
+        var x = lab[1] / 500 + y;
+        var z = y - lab[2] / 200;
+
+        var x3 = x * x * x;
+        var y3 = y * y * y;
+        var z3 = z * z * z;
+
+        x = 0.95047 * (x3 > 0.008856 ? x3 : (x - 16 / 116) / 7.787);
+        y = 1.00000 * (y3 > 0.008856 ? y3 : (y - 16 / 116) / 7.787);
+        z = 1.08883 * (z3 > 0.008856 ? z3 : (z - 16 / 116) / 7.787);
+
+        var r = x * 3.2404542 + y * -1.5371385 + z * -0.4985314;
+        var g = x * -0.9692660 + y * 1.8760108 + z * 0.0415560;
+        var b = x * 0.0556434 + y * -0.2040259 + z * 1.0572252;
+
+        r = r > 0.0031308 ? 1.055 * Math.pow(r, 1 / 2.4) - 0.055 : 12.92 * r;
+        g = g > 0.0031308 ? 1.055 * Math.pow(g, 1 / 2.4) - 0.055 : 12.92 * g;
+        b = b > 0.0031308 ? 1.055 * Math.pow(b, 1 / 2.4) - 0.055 : 12.92 * b;
+
+        return [
+          clamp(r * 255, 0, 255),
+          clamp(g * 255, 0, 255),
+          clamp(b * 255, 0, 255)
+        ];
+      }
+
+      function rgbToHex(rgb) {
+        return "#" + rgb.map(function (value) {
+          var hex = Math.round(clamp(value, 0, 255)).toString(16);
+          return hex.length === 1 ? "0" + hex : hex;
+        }).join("");
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function round2(value) {
+        return Math.round(value * 100) / 100;
+      }
+
+      createDefaultImage();
+    })();
+  </script>
+</body>
+</html>
